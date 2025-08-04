@@ -1,0 +1,6 @@
+.venv/
+test/
+data/
+__pycache__/
+.env
+windscribe.py
