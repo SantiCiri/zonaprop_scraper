@@ -4,6 +4,8 @@ import datetime
 from src import utils
 from src.browser import Browser
 from src.scraper import Scraper
+from dotenv import load_dotenv
+import os
 
 def main(urls):
     dfs=[]
@@ -26,10 +28,16 @@ def main(urls):
     utils.save_df_to_csv(full_df, filename)
     print(f'Data saved to {filename}')
 
+load_dotenv()
+
 if __name__ == '__main__':
     try:
         urls = sys.argv[1]
-        urls=[urls]
-    except:
-        urls = ['https://www.zonaprop.com.ar/departamentos-alquiler-q-buenos-aires.html']
+        urls = [urls]
+    except IndexError:
+        env_urls = os.getenv("URLS")
+        if env_urls:
+            urls = env_urls.split(",")
+        else:
+            urls = ["https://www.zonaprop.com.ar/departamentos-venta-capital-federal.html"]
     main(urls)
