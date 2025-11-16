@@ -9,6 +9,10 @@ import tempfile
 import logging
 from selenium.webdriver.common.by import By
 import json
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
 logging.basicConfig(
     filename='scraper.log', 
     level=logging.INFO,
@@ -134,11 +138,43 @@ class Scraper:
             # Extraer coordenadas desde el mapa
             if driver:
                 try:
-                    img_element = driver.find_element(By.ID, "static-map")
-                    img_src = img_element.get_attribute("src")
-                    match = re.search(r'center=(-?\d+\.\d+),(-?\d+\.\d+)', img_src)
-                    if match:
-                        lat, lon = map(float, match.groups())
+                    # 1) Esperar que la imagen del mapa sea clickable
+                    map_img = WebDriverWait(driver, timeout).until(
+                        EC.element_to_be_clickable((By.ID, "static-map"))
+                    )
+
+                    # 2) Hacer click para que se exponga la capa de marcadores
+                    try:
+                        map_img.click()
+                    except Exception:
+                        # fallback: click por JavaScript (útil si el elemento está cubierto)
+                        driver.execute_script("arguments[0].click();", map_img)
+
+                    # 3) Esperar que aparezca un gmp-advanced-marker con atributo position
+                    #    (selector CSS que busca el tag y que tenga el atributo position)
+                    marker = WebDriverWait(driver, timeout).until(
+                        EC.presence_of_element_located((By.CSS_SELECTOR, "gmp-advanced-marker[position]"))
+                    )
+
+                    # 4) Intentar leer directamente el atributo position
+                    pos = marker.get_attribute("position")
+                    if pos:
+                        m = re.search(r'\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*', pos)
+                        if m:
+                            lat, lon = map(float, m.groups())
+                    if not lat:
+                        # 5) Si no vino en el atributo, buscar en outerHTML del marker
+                        outer = marker.get_attribute("outerHTML") or ""
+                        m = re.search(r'position=["\']\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*["\']', outer)
+                        if m:
+                            lat, lon = map(float, m.groups())
+                    if not lat:
+                        # 6) Fallback final: buscar cualquier position="lat,lon" en la página
+                        page = driver.page_source
+                        m = re.search(r'position=["\']\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\s*["\']', page)
+                        if m:
+                            lat, lon = map(float, m.groups())
+
                 except Exception as e:
                     logging.error(f"Error extrayendo coordenadas: {e}")
                 
